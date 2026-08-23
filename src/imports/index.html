@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>candoit — your neighborhood, one message away</title>
+<meta name="description" content="candoit is a chat-first community mutual-aid platform. Say what you need in plain words and it becomes a listing, an event, or a search across your neighborhood." />
+<style>
+/* ============================================================
+   candoit — 3D scroll-through world (Three.js, low-poly clay)
+   Scroll drives a camera flying through a miniature neighborhood,
+   diving from outside each diorama into its interior.
+   ============================================================ */
+:root{
+  --bg:#FBF3E9; --bg2:#F3E6D4;
+  --ink:#2C2620; --ink-soft:#6B6157;
+  --card:#FFFFFF; --card-line:#EADFCF;
+  --accent:#FF6A3D; --accent-ink:#FFFFFF;
+  --green:#2FA98C; --blue:#3E92CC; --sun:#FFC65C;
+  --shadow:rgba(58,42,28,.16);
+  --chat-you:#FF6A3D; --chat-bot:#EFE7DB;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:light dark;
+}
+:root:not([data-theme="light"]){ @media (prefers-color-scheme:dark){
+  --bg:#12100E; --bg2:#1E1813; --ink:#F4EBDE; --ink-soft:#B3A695;
+  --card:#221C16; --card-line:#3A2F24; --chat-bot:#2C241C; --shadow:rgba(0,0,0,.5);
+}}
+:root[data-theme="dark"]{
+  --bg:#12100E; --bg2:#1E1813; --ink:#F4EBDE; --ink-soft:#B3A695;
+  --card:#221C16; --card-line:#3A2F24; --chat-bot:#2C241C; --shadow:rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+
+#scroll-track{position:relative;width:100%;z-index:2}
+#scene-canvas{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;display:block}
+#loader{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:var(--bg);transition:opacity .6s ease}
+#loader.gone{opacity:0;pointer-events:none}
+#loader .l{display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--ink-soft);font-weight:600;letter-spacing:.04em}
+#loader .dot{width:34px;height:34px;border-radius:11px;background:var(--accent);display:grid;place-items:center;color:#fff;font-size:20px;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.86);opacity:.6}}
+
+/* ---------- Copy overlay ---------- */
+#copy-layer{position:fixed;inset:0;z-index:3;pointer-events:none}
+.panel{position:absolute;left:0;right:0;bottom:clamp(28px,7vh,80px);display:flex;justify-content:center;padding:0 20px;opacity:0;transform:translateY(24px);transition:opacity .5s ease,transform .5s ease}
+.panel.active{opacity:1;transform:translateY(0)}
+.panel .card{pointer-events:auto;max-width:560px;width:100%;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--card-line);border-radius:22px;padding:26px 28px;box-shadow:0 24px 60px -20px var(--shadow)}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.eyebrow::before{content:"";width:22px;height:2px;background:currentColor;border-radius:2px}
+.panel h2{margin:0 0 10px;font-size:clamp(24px,4.4vw,38px);line-height:1.08;letter-spacing:-.02em;font-weight:800}
+.panel p{margin:0;color:var(--ink-soft);font-size:clamp(15px,2.4vw,17px);line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tag{font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--bg2);color:var(--ink);border:1px solid var(--card-line)}
+.chat{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.bubble{max-width:82%;padding:9px 13px;border-radius:16px;font-size:14px;line-height:1.35}
+.bubble.you{align-self:flex-end;background:var(--chat-you);color:#fff;border-bottom-right-radius:5px}
+.bubble.bot{align-self:flex-start;background:var(--chat-bot);color:var(--ink);border-bottom-left-radius:5px}
+.mini-listing{align-self:flex-start;max-width:90%;margin-top:2px;background:var(--card);border:1px solid var(--card-line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 18px -12px var(--shadow)}
+.mini-listing .ic{width:34px;height:34px;border-radius:9px;flex:0 0 auto;display:grid;place-items:center;font-size:18px;color:#fff}
+.mini-listing b{font-size:13.5px;display:block}
+.mini-listing span{font-size:12px;color:var(--ink-soft)}
+
+/* ---------- Chrome ---------- */
+#topbar{position:fixed;top:0;left:0;right:0;z-index:6;display:flex;align-items:center;justify-content:space-between;padding:16px clamp(16px,4vw,40px);padding-top:calc(16px + env(safe-area-inset-top))}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.logo .dot{width:26px;height:26px;border-radius:9px;background:var(--accent);display:grid;place-items:center;color:#fff;font-size:15px;box-shadow:0 6px 16px -6px var(--accent)}
+.nav-cta{pointer-events:auto;font-weight:700;font-size:14px;text-decoration:none;color:var(--accent-ink);background:var(--accent);padding:10px 18px;border-radius:999px;box-shadow:0 10px 24px -10px var(--accent);transition:transform .15s ease}
+.nav-cta:hover{transform:translateY(-1px)}
+#rail{position:fixed;right:clamp(12px,2.4vw,26px);top:50%;transform:translateY(-50%);z-index:6;display:flex;flex-direction:column;gap:12px}
+#rail button{appearance:none;border:none;background:transparent;cursor:pointer;padding:6px 4px;display:flex;align-items:center;gap:10px;color:var(--ink-soft)}
+#rail .rl{width:9px;height:9px;border-radius:50%;background:var(--card-line);transition:all .3s ease}
+#rail button[aria-current="true"] .rl{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+#rail .rt{font-size:12px;font-weight:600;opacity:0;transform:translateX(6px);transition:all .25s ease;white-space:nowrap}
+#rail button:hover .rt,#rail button[aria-current="true"] .rt{opacity:1;transform:translateX(0)}
+@media (max-width:720px){#rail{display:none}}
+#hint{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ink-soft);font-size:12px;font-weight:600;letter-spacing:.06em;transition:opacity .4s ease}
+#hint .mouse{width:22px;height:34px;border:2px solid var(--ink-soft);border-radius:12px;position:relative}
+#hint .mouse::after{content:"";position:absolute;left:50%;top:6px;width:3px;height:6px;margin-left:-1.5px;background:var(--ink-soft);border-radius:2px;animation:wheel 1.5s infinite}
+@keyframes wheel{0%{opacity:1;transform:translateY(0)}70%{opacity:0;transform:translateY(9px)}100%{opacity:0}}
+#theme{position:fixed;right:clamp(16px,4vw,40px);bottom:20px;z-index:6;pointer-events:auto;width:42px;height:42px;border-radius:50%;border:1px solid var(--card-line);background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(8px);cursor:pointer;font-size:18px;display:grid;place-items:center;color:var(--ink);box-shadow:0 10px 24px -14px var(--shadow)}
+#reduced-copy{display:none}
+@media (prefers-reduced-motion:reduce){
+  #scene-canvas,#hint,#rail,#copy-layer,#loader{display:none!important}
+  #reduced-copy{display:block;position:relative;z-index:2;background:var(--bg);padding:6vh 20px 12vh}
+  #scroll-track{height:auto!important}
+}
+.nowebgl #scene-canvas,.nowebgl #hint,.nowebgl #rail,.nowebgl #copy-layer,.nowebgl #loader{display:none!important}
+.nowebgl #reduced-copy{display:block;position:relative;z-index:2;background:var(--bg);padding:6vh 20px 12vh}
+</style>
+</head>
+
+<div id="loader"><div class="l"><div class="dot">◆</div><span>building your neighborhood…</span></div></div>
+
+<header id="topbar">
+  <a class="logo" href="#" onclick="scrollTo({top:0,behavior:'smooth'});return false"><span class="dot">◆</span> candoit</a>
+  <a class="nav-cta" href="#join">Join your square</a>
+</header>
+<nav id="rail" aria-label="Sections"></nav>
+<button id="theme" aria-label="Toggle dark mode">☾</button>
+<div id="hint"><div class="mouse"></div><span>SCROLL TO EXPLORE</span></div>
+
+<canvas id="scene-canvas" aria-hidden="true"></canvas>
+<div id="copy-layer"></div>
+<div id="scroll-track"></div>
+<main id="reduced-copy"></main>
+
+<script src="three.min.js"></script>
+<script>
+/* ============================================================
+   SCENE DATA — copy + 3D world position + camera framing
+   ============================================================ */
+const SCENES = [
+  { id:'square', art:'square', pos:[0,0,4], off:[0,8,17], accent:'var(--accent)',
+    eyebrow:'Your neighborhood, live',
+    title:'A digital square for the people next door.',
+    body:'candoit is where your street shows up — offers, asks, events, and neighbors, all in one friendly place. No forms. Just say what you need.',
+    tags:['Mutual aid','Events','Give & borrow','Real neighbors'] },
+  { id:'borrow', art:'borrow', pos:[-16,0,-9], off:[-4.5,4.2,9], accent:'var(--accent)',
+    eyebrow:'Chat-first coordination',
+    title:'“I need a drill for an hour.”',
+    body:'Type it like you’d text a friend. candoit finds who nearby has one to lend — and sets up the hand-off. Borrowing beats buying.',
+    tags:['Tool library','Borrow nearby'],
+    chat:[{who:'you',t:'i need a drill for an hour today'},{who:'bot',t:'3 neighbors within 4 min have one 👇'},{listing:{ic:'🛠️',bg:'var(--accent)',b:'Cordless drill · Marta, Rose St.',s:'Free to borrow · available till 6pm'}}] },
+  { id:'give', art:'give', pos:[15,0,-14], off:[5,4.6,9], accent:'var(--green)',
+    eyebrow:'From a sentence to a listing',
+    title:'“I’m giving away four chairs.”',
+    body:'One line becomes a ready-to-post listing — photo prompt, pickup window, and a map pin — so good stuff finds a new home instead of the curb.',
+    tags:['Give away','Stoop sale','Reuse'],
+    chat:[{who:'you',t:'giving away 4 wooden chairs, porch pickup'},{who:'bot',t:'Drafted your listing — post it?'},{listing:{ic:'🪑',bg:'var(--green)',b:'4 wooden chairs · Free',s:'Porch pickup · 12 Elm Ave · today–Sun'}}] },
+  { id:'workshop', art:'workshop', pos:[-1,0,-29], off:[0.5,4.6,9.5], accent:'var(--blue)',
+    eyebrow:'Turn an idea into an event',
+    title:'“I want to host a bike-repair workshop.”',
+    body:'candoit spins up an event draft — time, place, what to bring, RSVPs — and lets the neighbors who’d love it know. You just bring the wrenches.',
+    tags:['Host events','Skill-share','RSVPs'],
+    chat:[{who:'you',t:'want to host a bike repair workshop sat morning'},{who:'bot',t:'Event draft ready + 9 neighbors interested'},{listing:{ic:'🚲',bg:'var(--blue)',b:'Bike Repair Workshop',s:'Sat 10am · Corner Park · bring your bike'}}] },
+  { id:'cleanup', art:'cleanup', pos:[-17,0,-34], off:[-4.5,4.6,9], accent:'var(--green)',
+    eyebrow:'Show up for each other',
+    title:'Small asks add up to a better block.',
+    body:'A stray “can anyone help clean the lot Sunday?” becomes a crew. candoit turns quiet good intentions into people standing shoulder to shoulder.',
+    tags:['Volunteer','Community care'],
+    chat:[{who:'you',t:'anyone free to help clean the lot sunday?'},{who:'bot',t:'You’ve got a crew — 6 said yes ✋'},{listing:{ic:'🧹',bg:'var(--green)',b:'Sunday Lot Cleanup',s:'11am · gloves + bags provided'}}] },
+  { id:'movein', art:'movein', pos:[15,0,-37], off:[5,4.6,9], accent:'var(--sun)',
+    eyebrow:'Belong from day one',
+    title:'New here? The block already knows your name.',
+    body:'Just moved in? candoit greets you, points you to nearby help, and quietly connects you with neighbors — so “new in town” turns into “part of the square.”',
+    tags:['Welcome','Connect','Belong'],
+    chat:[{who:'you',t:'just moved to 8 Rose St, what should i know?'},{who:'bot',t:'Welcome! Here’s your block, plus 2 hellos 👋'},{listing:{ic:'👋',bg:'var(--sun)',b:'Welcome to Rose St.',s:'2 neighbors said hi · free moving cart nearby'}}] },
+  { id:'join', art:null, pos:[0,0,-12], off:[0,26,30], accent:'var(--accent)', cta:true,
+    eyebrow:'candoit',
+    title:'Say it. candoit does it.',
+    body:'Everything your neighborhood can be — lending, giving, gathering, showing up — starts with one plain sentence. Come find your square.',
+    tags:null }
+];
+
+/* ---------- Build copy panels + rail + reduced fallback (DOM) ---------- */
+const copyLayer=document.getElementById('copy-layer'), railEl=document.getElementById('rail');
+SCENES.forEach((s,i)=>{
+  const panel=document.createElement('div');panel.className='panel';
+  let chatHTML='';
+  if(s.chat){chatHTML='<div class="chat">'+s.chat.map(c=>c.listing
+    ?`<div class="mini-listing"><div class="ic" style="background:${c.listing.bg}">${c.listing.ic}</div><div><b>${c.listing.b}</b><span>${c.listing.s}</span></div></div>`
+    :`<div class="bubble ${c.who}">${c.t}</div>`).join('')+'</div>';}
+  const tagHTML=s.tags?`<div class="tags">${s.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`:'';
+  const ctaHTML=s.cta?`<div class="tags" style="margin-top:20px"><a id="join" href="#" class="nav-cta" style="font-size:15px;padding:13px 24px">Join your square — it's free</a></div>`:'';
+  panel.innerHTML=`<div class="card"><p class="eyebrow" style="color:${s.accent}">${s.eyebrow}</p><h2>${s.title}</h2><p>${s.body}</p>${chatHTML}${tagHTML}${ctaHTML}</div>`;
+  copyLayer.appendChild(panel);
+  const b=document.createElement('button');b.type='button';
+  b.innerHTML=`<span class="rt">${s.eyebrow}</span><span class="rl"></span>`;
+  b.addEventListener('click',()=>scrollTo({top:(i/(SCENES.length-1))*(track.offsetHeight-innerHeight),behavior:'smooth'}));
+  railEl.appendChild(b);
+});
+const panels=[...copyLayer.children], railBtns=[...railEl.children];
+const track=document.getElementById('scroll-track');
+document.getElementById('reduced-copy').innerHTML=
+  `<div style="max-width:640px;margin:0 auto"><h1 style="font-size:34px;letter-spacing:-.02em">candoit</h1><p style="color:var(--ink-soft);font-size:18px">Your neighborhood, one message away.</p>`+
+  SCENES.filter(s=>!s.cta).map(s=>`<section style="margin:40px 0;padding-bottom:24px;border-bottom:1px solid var(--card-line)"><p style="color:${s.accent};font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px">${s.eyebrow}</p><h2 style="margin:.2em 0;font-size:24px">${s.title}</h2><p style="color:var(--ink-soft);line-height:1.5">${s.body}</p></section>`).join('')+
+  `<a href="#" class="nav-cta" style="display:inline-block;margin-top:12px">Join your square — it's free</a></div>`;
+
+const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ============================================================
+   THREE.JS WORLD
+   ============================================================ */
+let renderer,scene,camera,camCurve,lookCurve,animated=[],clock;
+let bubbles=[],birds=[],courier=null,courierCurve=null;
+const mouse={x:0,y:0};
+const ACC={coral:'#FF6B3B',green:'#12B48C',blue:'#2FA6F0',sun:'#E0A21F',purple:'#8A5BD6'};
+const MSG={square:'hey, neighbor 👋',borrow:'I need a drill',give:'free chairs!',workshop:'bike workshop?',cleanup:'help clean the lot?',movein:'just moved in!'};
+const MSGCOL={square:ACC.coral,borrow:ACC.coral,give:ACC.green,workshop:ACC.blue,cleanup:ACC.green,movein:ACC.sun};
+const PAL={
+  coral:0xFF6B3B, green:0x1FC59A, blue:0x2FA6F0, sun:0xFFC63C, purple:0x9B6FE6, pink:0xFF7FA8, yellow:0xFFD836,
+  wall:0xFFF3DD, wall2:0xFFE6C6, roofA:0xFF5C42, roofB:0x2FA6F0, roofC:0x1FC59A, roofD:0xFFC63C, roofE:0x9B6FE6,
+  wood:0xB77E42, wood2:0x8C5A30, grass:0x7BDB86, grass2:0x54CE74,
+  dirt:0xF0CE8C, skin:0xF7CFA3, skin2:0xDA9A6C, stone:0xE3D6BA, water:0x5CD9F2,
+  table:0xF6E6C6, dark:0x3A3038
+};
+function mat(color,rough=0.72,flat=true){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:0,flatShading:flat});}
+const M={}; // shared material cache
+for(const k in PAL) M[k]=mat(PAL[k]);
+
+function box(w,h,d,m,x=0,y=0,z=0){const g=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);g.position.set(x,y,z);g.castShadow=g.receiveShadow=true;return g;}
+function cyl(rt,rb,h,seg,m,x=0,y=0,z=0){const g=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);g.position.set(x,y,z);g.castShadow=g.receiveShadow=true;return g;}
+function sph(r,m,x=0,y=0,z=0){const g=new THREE.Mesh(new THREE.SphereGeometry(r,10,8),m);g.position.set(x,y,z);g.castShadow=g.receiveShadow=true;return g;}
+function cone(r,h,seg,m,x=0,y=0,z=0){const g=new THREE.Mesh(new THREE.ConeGeometry(r,h,seg),m);g.position.set(x,y,z);g.castShadow=g.receiveShadow=true;return g;}
+function torus(r,t,m,x=0,y=0,z=0){const g=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,16),m);g.position.set(x,y,z);g.castShadow=true;return g;}
+
+function person(bodyColor,skin=PAL.skin){
+  const g=new THREE.Group();
+  const bm=mat(bodyColor,0.9);
+  g.add(cyl(0.34,0.42,0.9,7,bm,0,0.55,0));      // torso
+  g.add(box(0.9,0.18,0.5,bm,0,1.02,0));          // shoulders
+  g.add(sph(0.3,mat(skin,0.85),0,1.36,0));       // head
+  g.add(cyl(0.15,0.15,0.5,6,mat(PAL.wood2,0.9),-0.16,0.05,0)); // legs
+  g.add(cyl(0.15,0.15,0.5,6,mat(PAL.wood2,0.9), 0.16,0.05,0));
+  g.castShadow=true;
+  return g;
+}
+function tree(s=1){
+  const g=new THREE.Group();
+  g.add(cyl(0.16,0.22,1.0,6,M.wood,0,0.5,0));
+  g.add(sph(0.9,M.green,0,1.7,0));
+  g.add(sph(0.6,M.green,-0.6,1.4,0.3));
+  g.add(sph(0.6,mat(0x37B896),0.55,1.5,-0.2));
+  g.scale.setScalar(s);return g;
+}
+function house(w,h,d,wallM,roofM){
+  const g=new THREE.Group();
+  g.add(box(w,h,d,wallM,0,h/2,0));
+  const roof=cone(Math.max(w,d)*0.82,h*0.7,4,roofM,0,h+h*0.35,0);
+  roof.rotation.y=Math.PI/4;g.add(roof);
+  g.add(box(w*0.26,h*0.5,0.08,mat(PAL.wood2,0.8),0,h*0.28,d/2+0.02)); // door
+  g.add(box(w*0.22,w*0.22,0.06,mat(0xFFE7B8,0.5),-w*0.28,h*0.62,d/2+0.02)); // window
+  return g;
+}
+function platform(r,color){ // rounded clay ground patch
+  const g=cyl(r,r,0.5,7,mat(color,0.95),0,-0.25,0);
+  g.receiveShadow=true;return g;
+}
+function reg(obj,fn){obj._anim=fn;animated.push(obj);return obj;}
+
+/* ---------- Floating chat bubble (billboard sprite w/ canvas text) ---------- */
+function roundRect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function makeBubble(text,color){
+  const fs=46, pad=30;
+  const meas=document.createElement('canvas').getContext('2d');
+  meas.font=`700 ${fs}px -apple-system,"Segoe UI",Roboto,sans-serif`;
+  const tw=meas.measureText(text).width;
+  const w=Math.ceil(tw+pad*2), h=fs+pad*2+22;
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d');
+  g.font=`700 ${fs}px -apple-system,"Segoe UI",Roboto,sans-serif`;g.textBaseline='middle';g.textAlign='center';
+  g.shadowColor='rgba(40,28,16,.28)';g.shadowBlur=22;g.shadowOffsetY=8;
+  roundRect(g,8,8,w-16,h-34,30);g.fillStyle='#ffffff';g.fill();
+  g.shadowColor='transparent';
+  g.beginPath();g.moveTo(w/2-18,h-30);g.lineTo(w/2,h-6);g.lineTo(w/2+18,h-30);g.closePath();g.fillStyle='#ffffff';g.fill();
+  g.lineWidth=7;g.strokeStyle=color;roundRect(g,8,8,w-16,h-34,30);g.stroke();
+  g.fillStyle=color;g.fillText(text,w/2,(h-26)/2+2);
+  const tex=new THREE.CanvasTexture(c);tex.anisotropy=4;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  const scl=2.0;sp.scale.set(scl*w/h,scl,1);
+  return sp;
+}
+
+/* ---------- Courier on a bike (rides the streets between scenes) ---------- */
+function cyclist(){
+  const g=new THREE.Group();
+  const fm=mat(PAL.coral,0.6);
+  function wheel(z){const wg=new THREE.Group();const t=torus(0.34,0.08,mat(PAL.dark,0.5),0,0,0);wg.add(t);wg.rotation.y=Math.PI/2;wg.position.set(0,0.34,z);wg._t=t;return wg;}
+  const w1=wheel(0.42),w2=wheel(-0.42);
+  g.add(w1);g.add(w2);
+  g.add(box(0.1,0.1,0.9,fm,0,0.5,0));
+  g.add(box(0.1,0.4,0.1,fm,0,0.55,0.42));         // fork
+  g.add(box(0.5,0.08,0.08,mat(PAL.dark,0.5),0,0.78,0.42)); // handlebar
+  const rider=person(PAL.blue);rider.scale.setScalar(0.82);rider.position.set(0,0.55,-0.1);g.add(rider);
+  g.add(box(0.36,0.28,0.3,mat(PAL.sun,0.7),0,0.62,0.55)); // delivery basket
+  g._wheels=[w1._t,w2._t];
+  return g;
+}
+
+/* ---------- Bird (two flapping wings) ---------- */
+function bird(){
+  const g=new THREE.Group();const m=mat(PAL.dark,0.6);
+  const l=box(0.5,0.06,0.22,m,-0.26,0,0), r=box(0.5,0.06,0.22,m,0.26,0,0);
+  g.add(l);g.add(r);g.add(box(0.2,0.1,0.34,m,0,0,0));
+  g._wings=[l,r];return g;
+}
+
+/* ---------- Streetlamp (glows, esp. in dark mode) ---------- */
+function lamp(){
+  const g=new THREE.Group();
+  g.add(cyl(0.07,0.09,2.0,6,mat(PAL.dark,0.5),0,1.0,0));
+  g.add(box(0.5,0.08,0.08,mat(PAL.dark,0.5),0.18,2.0,0));
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),new THREE.MeshStandardMaterial({color:0xFFE9B0,emissive:0xFFC65C,emissiveIntensity:1.4,roughness:0.4}));
+  bulb.position.set(0.34,1.94,0);g.add(bulb);
+  return g;
+}
+
+/* ---------- Diorama builders (return a Group at origin) ---------- */
+const ART={
+  square(){
+    const g=new THREE.Group();
+    g.add(platform(9,PAL.grass));
+    g.add(cyl(2.2,2.4,0.2,16,M.stone,0,0.1,0));       // plaza ring
+    g.add(cyl(1.5,1.6,0.35,14,mat(PAL.water,0.4),0,0.28,0)); // fountain water
+    g.add(cyl(0.25,0.3,0.9,8,M.stone,0,0.6,0));
+    g.add(sph(0.25,mat(PAL.water,0.4),0,1.1,0));
+    const h1=house(2.6,2.6,2.6,M.wall,mat(PAL.roofA));h1.position.set(-5,0,-4);h1.rotation.y=0.5;g.add(h1);
+    const h2=house(2.4,3.0,2.4,M.wall2,mat(PAL.roofB));h2.position.set(5,0,-4.5);h2.rotation.y=-0.4;g.add(h2);
+    const h3=house(2.2,2.2,2.2,M.wall,mat(PAL.roofE));h3.position.set(0.5,0,-6);g.add(h3);
+    const h4=house(2.0,2.4,2.0,M.wall2,mat(PAL.roofD));h4.position.set(-7,0,-1);h4.rotation.y=0.9;g.add(h4);
+    const h5=house(2.0,2.2,2.0,M.wall,mat(PAL.roofC));h5.position.set(7,0,-0.5);h5.rotation.y=-0.9;g.add(h5);
+    [[6,0,3],[-6.5,0,2.5],[-6,0,-6],[6.5,0,-6]].forEach(p=>{const t=tree(1);t.position.set(p[0],0,p[2]);g.add(t);});
+    // people milling in the square
+    const spots=[[-2.6,0.6],[2.4,-0.4],[3.2,1.6],[-3.2,1.8],[0.4,2.8],[-0.6,-1.2]];
+    const cols=[PAL.coral,PAL.green,PAL.blue,PAL.sun,PAL.purple,PAL.pink];
+    spots.forEach((p,i)=>{const pr=person(cols[i]);pr.position.set(p[0],0,p[1]);pr.rotation.y=Math.random()*6.28;
+      reg(pr,(o,t)=>{o.position.y=Math.abs(Math.sin(t*1.5+i))*0.06;});g.add(pr);});
+    return g;
+  },
+  borrow(){
+    const g=new THREE.Group();
+    g.add(platform(6.5,PAL.dirt));
+    const h=house(3,3.2,3,M.wall,mat(PAL.roofA,0.9));h.position.set(0,0,-2.4);g.add(h);
+    g.add(box(4,0.16,1.6,mat(PAL.wood,0.9),0,0.08,-0.4)); // porch
+    const lender=person(PAL.coral);lender.position.set(-1.1,0,0.3);lender.rotation.y=0.7;g.add(lender);
+    const borrower=person(PAL.blue);borrower.position.set(1.1,0,0.6);borrower.rotation.y=-0.8;g.add(borrower);
+    // the drill, hovering hand-off
+    const drill=new THREE.Group();
+    drill.add(box(0.7,0.34,0.3,mat(PAL.dark,0.6),0,0,0));
+    const bit=cyl(0.06,0.06,0.5,8,mat(0xC9C9D2,0.3));bit.rotation.z=Math.PI/2;bit.position.set(0.55,0,0);drill.add(bit);
+    drill.add(box(0.26,0.4,0.28,mat(PAL.dark,0.6),-0.15,-0.35,0));
+    drill.add(box(0.3,0.2,0.34,mat(PAL.sun,0.6),0.16,0.02,0));
+    drill.position.set(0,1.15,0.5);
+    reg(drill,(o,t)=>{o.position.y=1.12+Math.sin(t*2)*0.05;o.rotation.y=Math.sin(t)*0.3;});
+    g.add(drill);
+    const t1=tree(0.9);t1.position.set(2.6,0,-1.5);g.add(t1);
+    return g;
+  },
+  give(){
+    const g=new THREE.Group();
+    g.add(platform(6.5,PAL.grass2));
+    const h=house(3,3,3,M.wall2,mat(PAL.roofC,0.9));h.position.set(1.6,0,-2.4);g.add(h);
+    g.add(box(3,0.16,1.2,mat(PAL.wood,0.9),1.6,0.08,-0.6)); // stoop
+    // stack of chairs
+    const chairColors=[0xC97A45,0xA85F32,0xB86B3A];
+    for(let i=0;i<3;i++){
+      const c=new THREE.Group();const cm=mat(chairColors[i],0.9);
+      c.add(box(0.7,0.1,0.7,cm,0,0.5,0)); // seat
+      c.add(box(0.7,0.7,0.1,cm,0,0.85,-0.3)); // back
+      [-0.28,0.28].forEach(x=>[-0.28,0.28].forEach(z=>c.add(box(0.1,0.5,0.1,cm,x,0.25,z))));
+      c.position.set(-1.6+i*0.18,i*0.62,0.4-i*0.14);c.rotation.y=i*0.2;g.add(c);
+    }
+    const giver=person(PAL.green);giver.position.set(0.2,0,1.1);giver.rotation.y=-0.5;g.add(giver);
+    // FREE sign
+    const sign=new THREE.Group();
+    sign.add(cyl(0.05,0.05,1,6,M.wood,0,0.5,0));
+    sign.add(box(1,0.55,0.08,mat(0xffffff,0.7),0,1.1,0));
+    sign.position.set(-3,0,1.4);g.add(sign);
+    const t1=tree(0.9);t1.position.set(3,0,1.4);g.add(t1);
+    return g;
+  },
+  workshop(){
+    const g=new THREE.Group();
+    g.add(platform(7,PAL.grass));
+    // workbench
+    g.add(box(3,0.2,1.1,mat(PAL.wood,0.9),0,1,0));
+    [-1.3,1.3].forEach(x=>[-0.4,0.4].forEach(z=>g.add(box(0.16,1,0.16,mat(PAL.wood2,0.9),x,0.5,z))));
+    // upside-down bike on bench
+    const bike=new THREE.Group();const bm=mat(PAL.blue,0.6);
+    const w1=torus(0.55,0.09,bm,-0.9,0,0);const w2=torus(0.55,0.09,bm,0.9,0,0);
+    bike.add(w1);bike.add(w2);
+    bike.add(box(1.7,0.1,0.1,mat(PAL.coral,0.7),0,0.15,0));
+    bike.add(box(0.1,0.7,0.1,mat(PAL.coral,0.7),0,0.4,0));
+    bike.position.set(0,1.7,0);
+    reg(bike,(o,t)=>{w1.rotation.z=t*1.2;w2.rotation.z=-t*0.9;});
+    g.add(bike);
+    const p1=person(PAL.blue);p1.position.set(-1.6,0,0.9);p1.rotation.y=0.5;g.add(p1);
+    const p2=person(PAL.coral);p2.position.set(1.6,0,0.9);p2.rotation.y=-0.5;g.add(p2);
+    [[3.2,0,-1.8],[-3.4,0,-1.6]].forEach(p=>{const t=tree(1);t.position.set(p[0],0,p[2]);g.add(t);});
+    return g;
+  },
+  cleanup(){
+    const g=new THREE.Group();
+    g.add(platform(6.5,PAL.dirt));
+    // fence
+    for(let i=0;i<5;i++)g.add(box(0.12,0.9,0.12,mat(PAL.wood,0.9),-2.4+i*1.2,0.45,-2.6));
+    g.add(box(5,0.1,0.1,mat(PAL.wood,0.9),0,0.7,-2.6));
+    const cols=[PAL.green,PAL.coral,PAL.blue];
+    [[-1.4,0.6],[0.2,0.9],[1.6,0.4]].forEach((p,i)=>{
+      const pr=person(cols[i]);pr.position.set(p[0],0,p[1]);pr.rotation.y=0.2;
+      // broom
+      const br=cyl(0.05,0.05,1.4,6,M.wood,0.5,0.4,0.3);br.rotation.z=0.5;pr.add(br);
+      reg(pr,(o,t)=>{o.rotation.z=Math.sin(t*2+i)*0.05;});
+      g.add(pr);
+    });
+    // trash bags
+    g.add(sph(0.4,M.dark,-2.2,0.35,1));g.add(sph(0.35,M.dark,2.4,0.3,1.2));
+    const t1=tree(0.9);t1.position.set(2.8,0,-1.6);g.add(t1);
+    return g;
+  },
+  movein(){
+    const g=new THREE.Group();
+    g.add(platform(6.5,PAL.dirt));
+    const h=house(3.2,3.2,3.2,M.wall,mat(PAL.sun,0.9));h.position.set(0,0,-2.2);
+    g.add(h);
+    // moving boxes
+    const bcol=[0xC99A5E,0xD8AC72,0xC08A4E];
+    [[-1.8,0.5,0.6,0],[-1.3,0.5,1.4,0.3],[-1.6,1.5,0.9,-0.2]].forEach((p,i)=>{
+      const b=box(0.9,0.9,0.9,mat(bcol[i],0.9),p[0],p[1],p[2]);b.rotation.y=p[3];g.add(b);
+    });
+    const mover=person(PAL.sun,PAL.skin2);mover.position.set(0.4,0,1);mover.rotation.y=-0.4;
+    const carried=box(0.7,0.7,0.7,mat(bcol[0],0.9),0,1.2,0.4);mover.add(carried);g.add(mover);
+    const welcomer=person(PAL.coral);welcomer.position.set(1.8,0,0.6);welcomer.rotation.y=-1;
+    reg(welcomer,(o,t)=>{o.rotation.z=Math.sin(t*3)*0.12;});g.add(welcomer); // waving
+    // welcome plant
+    const plant=new THREE.Group();plant.add(cyl(0.18,0.14,0.3,7,mat(PAL.roofA,0.9),0,0.15,0));plant.add(sph(0.3,M.green,0,0.5,0));
+    plant.position.set(1.1,0,1.2);g.add(plant);
+    const t1=tree(0.9);t1.position.set(-3,0,0.6);g.add(t1);
+    return g;
+  }
+};
+
+function buildWorld(){
+  scene=new THREE.Scene();
+  clock=new THREE.Clock();
+
+  // Big tabletop ground
+  const ground=new THREE.Mesh(new THREE.CircleGeometry(90,48),mat(PAL.table,1,false));
+  ground.rotation.x=-Math.PI/2;ground.position.y=-0.5;ground.receiveShadow=true;scene.add(ground);
+
+  // Place dioramas
+  SCENES.forEach(s=>{ if(!s.art||!ART[s.art]) return;
+    const d=ART[s.art]();d.position.set(s.pos[0],s.pos[1],s.pos[2]);
+    if(s.art!=='square')d.rotation.y=(Math.random()-0.5)*0.6;
+    scene.add(d);
+  });
+  // connecting paths (little clay walkways between scenes)
+  for(let i=0;i<SCENES.length-1;i++){
+    const a=SCENES[i].pos,b=SCENES[i+1].pos;
+    if(!SCENES[i].art||!SCENES[i+1].art)continue;
+    const mx=(a[0]+b[0])/2,mz=(a[2]+b[2])/2;
+    const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)-8;
+    if(len<=0)continue;
+    const path=box(1.2,0.1,len,mat(PAL.stone,1),mx,-0.42,mz);
+    path.rotation.y=Math.atan2(dx,dz);scene.add(path);
+  }
+
+  // --- Life: floating chat bubbles, a delivery courier, birds, glowing lamps ---
+  SCENES.forEach(s=>{ if(!s.art||!MSG[s.id])return;
+    const b=makeBubble(MSG[s.id],MSGCOL[s.id]);
+    const by=(s.art==='square'?5.9:5.0);
+    b.position.set(s.pos[0]+(s.art==='square'?0:0.3),by,s.pos[2]);
+    b._baseY=by;b._ph=Math.random()*6.28;bubbles.push(b);scene.add(b);
+  });
+  courierCurve=new THREE.CatmullRomCurve3(SCENES.filter(s=>s.art).map(s=>new THREE.Vector3(s.pos[0],0,s.pos[2])),true,'catmullrom',0.4);
+  courier=cyclist();scene.add(courier);
+  for(let i=0;i<5;i++){const bd=bird();bd._r=10+Math.random()*18;bd._cx=(Math.random()-0.5)*20;bd._cz=-16+(Math.random()-0.5)*26;bd._y=16+Math.random()*8;bd._sp=0.14+Math.random()*0.2;bd._ph=Math.random()*6.28;birds.push(bd);scene.add(bd);}
+  [[3.6,0,2.2],[-3.6,0,2.6],[0.2,0,-15],[-10,0,-20],[11,0,-24]].forEach(p=>{const L=lamp();L.position.set(p[0],0,p[2]);scene.add(L);});
+
+  // Lights — bright, colorful clay: strong sky fill + warm key + cool bounce
+  const hemi=new THREE.HemisphereLight(0xFFFBEF,0xA9C9A0,1.15);scene.add(hemi);
+  scene.add(new THREE.AmbientLight(0xFFFFFF,0.35));
+  const key=new THREE.DirectionalLight(0xFFF1D6,1.55);
+  key.position.set(18,30,14);key.castShadow=true;
+  key.shadow.mapSize.set(2048,2048);
+  const sc=key.shadow.camera;sc.near=1;sc.far=120;sc.left=-45;sc.right=45;sc.top=45;sc.bottom=-45;
+  key.shadow.bias=-0.0004;key.shadow.radius=3;scene.add(key);scene.add(key.target);
+  const fill=new THREE.DirectionalLight(0xCFE6FF,0.5);fill.position.set(-14,12,-8);scene.add(fill);
+  const rim=new THREE.DirectionalLight(0xFFE0C0,0.35);rim.position.set(0,8,-30);scene.add(rim);
+
+  // Camera path: focus points (low, into scene) + high mids between → dive/rise rhythm
+  const camPts=[],lookPts=[];
+  SCENES.forEach((s,i)=>{
+    const c=new THREE.Vector3(...s.pos);
+    const f=c.clone().add(new THREE.Vector3(...s.off));
+    camPts.push(f);lookPts.push(c.clone().add(new THREE.Vector3(0,1.2,0)));
+    if(i<SCENES.length-1){
+      const s2=SCENES[i+1];const c2=new THREE.Vector3(...s2.pos);const f2=c2.clone().add(new THREE.Vector3(...s2.off));
+      const mid=f.clone().add(f2).multiplyScalar(0.5).add(new THREE.Vector3(0,9,3));
+      camPts.push(mid);
+      lookPts.push(c.clone().add(c2).multiplyScalar(0.5).add(new THREE.Vector3(0,1,0)));
+    }
+  });
+  camCurve=new THREE.CatmullRomCurve3(camPts,false,'catmullrom',0.5);
+  lookCurve=new THREE.CatmullRomCurve3(lookPts,false,'catmullrom',0.5);
+
+  camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,0.5,300);
+  const p0=camCurve.getPoint(0),l0=lookCurve.getPoint(0);
+  camera.position.copy(p0);camera.lookAt(l0);
+}
+
+/* ---------- Camera scrub ---------- */
+const N=SCENES.length;
+const smooth=t=>t*t*(3-2*t);
+let curScene=-1, camT=0, targetT=0;
+function scrollProgress(){const max=track.offsetHeight-innerHeight;return max>0?Math.min(1,Math.max(0,scrollY/max)):0;}
+function updateTarget(){
+  const p=scrollProgress();
+  const seg=p*(N-1), i=Math.min(N-2,Math.floor(seg)), local=smooth(seg-i);
+  targetT=(i+local)/(N-1);
+  const near=Math.round(seg);
+  if(near!==curScene){curScene=near;
+    panels.forEach((pl,k)=>pl.classList.toggle('active',k===near));
+    railBtns.forEach((rb,k)=>rb.setAttribute('aria-current',k===near?'true':'false'));
+  }
+  document.getElementById('hint').style.opacity=p>0.02?0:1;
+}
+function frame(){
+  const dt=Math.min(2,clock.getDelta()*60);
+  updateTarget();
+  camT+=(targetT-camT)*(1-Math.pow(0.86,dt));
+  const t=Math.min(1,Math.max(0,camT));
+  const pos=camCurve.getPoint(t), look=lookCurve.getPoint(t);
+  camera.position.copy(pos);camera.lookAt(look);
+  camera.translateX(mouse.x*0.7);camera.translateY(-mouse.y*0.45); // subtle parallax
+  const el=clock.elapsedTime;
+  for(const o of animated) o._anim(o,el);
+  for(const b of bubbles) b.position.y=b._baseY+Math.sin(el*1.3+b._ph)*0.18;
+  if(courier&&courierCurve){
+    const u=(el*0.017)%1, p=courierCurve.getPoint(u), tan=courierCurve.getTangent(u);
+    courier.position.set(p.x,0,p.z);courier.rotation.y=Math.atan2(tan.x,tan.z);
+    courier._wheels.forEach(w=>w.rotation.z=-el*7);
+  }
+  for(const bd of birds){
+    const a=el*bd._sp+bd._ph;
+    bd.position.set(bd._cx+Math.cos(a)*bd._r, bd._y+Math.sin(el+bd._ph)*0.6, bd._cz+Math.sin(a)*bd._r);
+    bd.rotation.y=-a+Math.PI/2;
+    const f=Math.sin(el*10+bd._ph)*0.6;bd._wings[0].rotation.z=f;bd._wings[1].rotation.z=-f;
+  }
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Theme (updates 3D atmosphere too) ---------- */
+function applyAtmosphere(dark){
+  if(!scene)return;
+  const bg=dark?0x151022:0xBFEAFB;
+  scene.background=new THREE.Color(bg);
+  scene.fog=new THREE.Fog(bg,52,140);      // pushed back → scenes read clearly
+  renderer.toneMappingExposure=dark?1.0:1.18;
+}
+const themeBtn=document.getElementById('theme');
+function isDark(t){return t==='dark'||(!t&&matchMedia('(prefers-color-scheme:dark)').matches);}
+function applyTheme(t){
+  if(t)document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme');
+  const dark=isDark(t);themeBtn.textContent=dark?'☀':'☾';
+  applyAtmosphere(dark);
+  try{localStorage.setItem('candoit-theme',t||'')}catch(e){}
+}
+
+/* ---------- Boot ---------- */
+function boot(){
+  if(reduced){document.getElementById('loader').classList.add('gone');return;}
+  const canvas=document.getElementById('scene-canvas');
+  let gl;try{gl=canvas.getContext('webgl')||canvas.getContext('experimental-webgl');}catch(e){}
+  if(!window.THREE||!gl){document.documentElement.classList.add('nowebgl');document.getElementById('loader').classList.add('gone');return;}
+
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+
+  track.style.height=(N*100)+'vh';
+  buildWorld();
+
+  let saved='';try{saved=localStorage.getItem('candoit-theme')||''}catch(e){}
+  applyTheme(saved);
+  updateTarget();
+  requestAnimationFrame(frame);
+
+  setTimeout(()=>document.getElementById('loader').classList.add('gone'),350);
+
+  addEventListener('resize',()=>{
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);updateTarget();
+  });
+  themeBtn.addEventListener('click',()=>{
+    const cur=document.documentElement.getAttribute('data-theme');
+    applyTheme(isDark(cur)?'light':'dark');
+  });
+  addEventListener('pointermove',e=>{mouse.x=(e.clientX/innerWidth-0.5)*2;mouse.y=(e.clientY/innerHeight-0.5)*2;},{passive:true});
+}
+window.addEventListener('load',boot);
+</script>
+</body>
+</html>

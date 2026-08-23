@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Start-Process \"C:\\\\Users\\\\Utilisateur\\\\Desktop\\\\landing\\\\index.html\"; Write-Output \"Opened in default browser.\")"
+    ]
+  }
+}

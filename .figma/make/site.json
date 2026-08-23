@@ -1,0 +1,10 @@
+{
+  "description": "Enhances website interactivity and visual appeal to engage users and improve overall user experience for businesses and creators.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
