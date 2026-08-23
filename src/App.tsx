@@ -244,26 +244,15 @@ function house(w: number, h: number, d: number, wallM: THREE.Material, roofM: TH
   g.add(box(0.09, h, 0.09, bm,  w / 2, h / 2, d / 2))
   g.add(box(0.09, h, 0.09, bm, -w / 2, h / 2, -d / 2))
   g.add(box(0.09, h, 0.09, bm,  w / 2, h / 2, -d / 2))
-  // tiled hip roof — main slope + ridge
-  const rW = w * 1.18, rD = d * 1.18, rH = h * 0.72
-  const rm = roofDarkM || mat(PAL.roofPurpleDark, 0.75)
-  g.add(box(rW, 0.1, rD, roofM, 0, h + 0.05, 0))       // flat ceiling
-  // four roof planes (hip roof)
-  const slope = new THREE.Group()
-  const pF = box(rW, 0.1, rD * 0.55, roofM, 0, 0, 0)
-  pF.rotation.x = -Math.PI * 0.18; pF.position.set(0, h + rH * 0.38, rD * 0.25); slope.add(pF)
-  const pB = box(rW, 0.1, rD * 0.55, roofM, 0, 0, 0)
-  pB.rotation.x = Math.PI * 0.18; pB.position.set(0, h + rH * 0.38, -rD * 0.25); slope.add(pB)
-  const pL = box(rD * 0.55, 0.1, rW * 0.4, rm, 0, 0, 0)
-  pL.rotation.z = Math.PI * 0.18; pL.position.set(-rW * 0.38, h + rH * 0.22, 0); slope.add(pL)
-  const pR = box(rD * 0.55, 0.1, rW * 0.4, rm, 0, 0, 0)
-  pR.rotation.z = -Math.PI * 0.18; pR.position.set(rW * 0.38, h + rH * 0.22, 0); slope.add(pR)
-  // ridge cap
-  g.add(box(w * 0.6, 0.16, 0.16, rm, 0, h + rH * 0.68, 0))
-  g.add(slope)
-  // overhang lip
-  g.add(box(rW + 0.2, 0.12, 0.12, rm, 0, h + 0.06, rD / 2 + 0.06))
-  g.add(box(rW + 0.2, 0.12, 0.12, rm, 0, h + 0.06, -rD / 2 - 0.06))
+  // tiled hip roof — a single 4-sided pyramid so all four slopes always
+  // meet cleanly at one ridge point (no gaps or z-fighting between plates)
+  const rW = w * 1.18, rD = d * 1.18, rH = h * 0.62
+  const eaveY = h + 0.1
+  g.add(box(rW, 0.1, rD, roofM, 0, h + 0.05, 0))        // eave / soffit lip
+  const roofPyr = cone(1, rH, 4, roofM, 0, eaveY + rH / 2, 0)
+  roofPyr.rotation.y = Math.PI / 4
+  roofPyr.scale.set(rW / Math.SQRT2, 1, rD / Math.SQRT2)
+  g.add(roofPyr)
   // door
   g.add(box(w * 0.24, h * 0.52, 0.08, mat(PAL.wood, 0.8), 0, h * 0.26, d / 2 + 0.02))
   // window
@@ -1173,7 +1162,13 @@ export default function App() {
             }}
           >
             <span style={{
-              fontSize: 12, fontWeight: 600,
+              fontSize: 12, fontWeight: 700,
+              color: 'var(--ink)',
+              background: 'color-mix(in srgb, var(--card) 82%, transparent)',
+              backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)',
+              border: '1px solid var(--card-line)',
+              borderRadius: 999, padding: '5px 12px',
+              boxShadow: '0 6px 16px -10px var(--shadow)',
               opacity: curScene === i ? 1 : 0,
               transform: curScene === i ? 'translateX(0)' : 'translateX(8px)',
               transition: 'all 0.25s ease',
@@ -1329,9 +1324,9 @@ function SceneCard({ scene: s }: { scene: SceneData }) {
     <div
       style={{
         pointerEvents: 'auto', maxWidth: 580, width: '100%',
-        background: 'color-mix(in srgb, var(--card) 92%, transparent)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
+        background: 'color-mix(in srgb, var(--card) 52%, transparent)',
+        backdropFilter: 'blur(28px) saturate(1.4)',
+        WebkitBackdropFilter: 'blur(28px) saturate(1.4)',
         border: '1px solid var(--card-line)',
         borderRadius: 24, padding: '30px 32px',
         boxShadow: '0 24px 64px -20px var(--shadow), 0 1px 0 0 rgba(255,255,255,0.6) inset',
@@ -1350,11 +1345,12 @@ function SceneCard({ scene: s }: { scene: SceneData }) {
         fontFamily: "'Fraunces', Georgia, serif",
         fontSize: 'clamp(24px,4.5vw,38px)',
         lineHeight: 1.08, letterSpacing: '-0.025em', fontWeight: 800,
-        color: 'var(--ink)',
+        color: 'var(--ink)', textShadow: '0 2px 20px var(--card)',
       }}>{s.title}</h2>
       <p style={{
         margin: 0, color: 'color-mix(in srgb, var(--ink) 85%, transparent)',
         fontSize: 'clamp(15px,2.4vw,17px)', lineHeight: 1.6,
+        textShadow: '0 2px 16px var(--card)',
       }}>{s.body}</p>
 
       {chat && (
