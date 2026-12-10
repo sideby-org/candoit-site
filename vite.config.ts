@@ -15,6 +15,16 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: emitSourcemaps ? 'inline' : false,
       minify: !emitSourcemaps,
+      // Each legal page is its own static HTML page (/privacy/, /terms/, ...).
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          privacy: path.resolve(__dirname, 'privacy/index.html'),
+          terms: path.resolve(__dirname, 'terms/index.html'),
+          cookies: path.resolve(__dirname, 'cookies/index.html'),
+          legalNotice: path.resolve(__dirname, 'legal-notice/index.html'),
+        },
+      },
     },
     plugins: [
       react(),

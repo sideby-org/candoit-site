@@ -1,7 +1,15 @@
 {
-  "description": "Enhances website interactivity and visual appeal to engage users and improve overall user experience for businesses and creators.",
+  "title": "Sideby — your neighbourhood, one message away",
+  "description": "Sideby is a chat-first neighbourhood app. Tell Sid what you need or can offer — borrowing, giving, events, help — and it connects you with the people next door.",
+  "language": "en",
   "robots": {
-    "index": false
+    "index": true
+  },
+  "icons": {
+    "icon": "/sideby-icon.svg"
+  },
+  "customScripts": {
+    "headEnd": "<meta name=\"theme-color\" content=\"#fdf3e7\" /><link rel=\"apple-touch-icon\" href=\"/sideby-icon.svg\" /><link rel=\"preload\" href=\"/geist-variable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin /><meta property=\"og:type\" content=\"website\" /><meta property=\"og:site_name\" content=\"Sideby\" />"
   },
   "accessibility": {
     "addBypassLinks": false,
