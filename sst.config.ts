@@ -1,8 +1,8 @@
 /// <reference path="./.sst/platform/config.d.ts" />
-import pkg from './package.json'
 
 export default $config({
-  app(input) {
+  async app(input) {
+    const pkg = await import('./package.json')
     if (input.stage !== 'prod' || !process.env.AWS_REGION) {
       throw new Error('Production deployment requires stage prod and AWS_REGION')
     }
