@@ -1,4 +1,4 @@
-# figma-make-app
+# sideby-site
 
 React + Vite + Tailwind CSS project running inside Figma Make.
 

@@ -69,6 +69,10 @@ export function ContactForm() {
   const [mode, setMode] = useState<'sent' | 'mail'>('sent')
   const formRef = useRef<HTMLFormElement>(null)
 
+  if (!ENDPOINT && !EMAIL) {
+    return <p className="form-card">Contact options are coming soon.</p>
+  }
+
   const set = <K extends keyof Values>(key: K, val: Values[K]) => {
     const next = { ...values, [key]: val }
     setValues(next)

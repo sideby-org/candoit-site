@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sideby.community/sitemap.xml
+Sitemap: https://welcome.sideby.community/sitemap.xml
