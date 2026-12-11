@@ -1,11 +1,13 @@
 {
-  "name": "figma-make-app",
+  "name": "sideby-site",
+  "packageManager": "pnpm@10.34.3",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "typecheck": "tsc --noEmit -p .",
     "preview": "vite preview",
     "format": "oxfmt"
   },
@@ -22,6 +24,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",
     "oxfmt": "^0.2.0",
+    "sst": "4.12.2",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
     "vite": "^8.0.0"

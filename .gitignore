@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.sst/
+sst-env.d.ts
 build/
 .cache/
 .env*
