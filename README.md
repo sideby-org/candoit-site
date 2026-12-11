@@ -16,6 +16,8 @@ The `Landing page` workflow checks pull requests and releases a `main` commit on
 
 For the first release, verify the workflow's direct HTTPS checks before adding traffic records. In the central hosted zone, point only the landing hostname's A alias (and AAAA if IPv6 is enabled) to the distribution in the release summary. Verify `/` and `/privacy/` over public DNS, then retire the legacy Pages configuration. Keep the ACM validation CNAME for renewal. To roll back a later release, revert the change on `main` and dispatch the workflow again.
 
+The central DNS alias persists across normal releases. If SST replaces the distribution, the DNS operator must update the alias to the new target. Each release compares the homepage and privacy page from the public hostname against the deployed distribution; a missing DNS record or a content mismatch fails the release check.
+
 ### Contact settings
 
 The form needs somewhere to send messages. Set one of these at build time (e.g. in `.env.production`):

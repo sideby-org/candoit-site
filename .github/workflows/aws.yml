@@ -44,4 +44,6 @@ jobs:
           for page in / /privacy/; do
             curl --fail --silent --show-error --retry 5 --connect-to "${SITE_DOMAIN}:443:${target}:443" "https://${SITE_DOMAIN}${page}" -o /tmp/page.html
             if [[ "$page" == / ]]; then grep -F 'id="root"' /tmp/page.html && grep -F '/assets/' /tmp/page.html; else grep -F 'data-page="privacy"' /tmp/page.html; fi
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 20 "https://${SITE_DOMAIN}${page}" -o /tmp/public-page.html
+            cmp /tmp/page.html /tmp/public-page.html || { echo "Public ${SITE_DOMAIN}${page} differs from the deployed distribution"; exit 1; }
           done
