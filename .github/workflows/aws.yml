@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck && pnpm build
+      - run: pnpm typecheck && pnpm test && pnpm build
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: check
@@ -23,8 +23,6 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
       CERTIFICATE_ARN: ${{ vars.CERTIFICATE_ARN }}
-      VITE_CONTACT_ENDPOINT: ${{ vars.VITE_CONTACT_ENDPOINT }}
-      VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
     steps:
       - uses: actions/checkout@v4
         with: { lfs: true }

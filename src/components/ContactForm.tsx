@@ -1,64 +1,11 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 
-/**
- * Where submissions go, set at build time:
- *   VITE_CONTACT_ENDPOINT  POST JSON endpoint (Formspree, a Lambda, etc.). Preferred.
- *   VITE_CONTACT_EMAIL     Fallback: opens the visitor's email app addressed here.
- */
-const ENDPOINT = import.meta.env.VITE_CONTACT_ENDPOINT as string | undefined
-const EMAIL = import.meta.env.VITE_CONTACT_EMAIL as string | undefined
+import { TOPICS, validate, type Errors, type Values } from '../contact'
 
-const TOPICS = [
-  'Bring Sideby to my neighbourhood',
-  'Partnerships & local organisations',
-  'Press',
-  'Something else',
-] as const
-
-type Values = { name: string; email: string; topic: string; message: string; consent: boolean; company: string }
-type Errors = Partial<Record<keyof Values, string>>
+const ENDPOINT = import.meta.env.VITE_CONTACT_ENDPOINT
 type Status = 'idle' | 'sending' | 'sent' | 'error'
 
 const EMPTY: Values = { name: '', email: '', topic: TOPICS[0], message: '', consent: false, company: '' }
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
-function validate(v: Values): Errors {
-  const e: Errors = {}
-  if (!v.name.trim()) e.name = 'Please tell us your name.'
-  else if (v.name.trim().length > 100) e.name = 'That name is a bit long — 100 characters max.'
-  if (!v.email.trim()) e.email = 'We need an email address to reply to you.'
-  else if (!EMAIL_RE.test(v.email.trim())) e.email = 'That doesn’t look like a valid email address.'
-  if (v.message.trim().length < 10) e.message = 'Add a little more detail (at least 10 characters).'
-  else if (v.message.length > 3000) e.message = 'Please keep it under 3,000 characters.'
-  if (!v.consent) e.consent = 'Please agree so we can use your details to reply.'
-  return e
-}
-
-async function send(v: Values): Promise<'sent' | 'mail'> {
-  const payload = { name: v.name.trim(), email: v.email.trim(), topic: v.topic, message: v.message.trim(), source: 'sideby-landing' }
-  if (ENDPOINT) {
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 15000)
-    try {
-      const res = await fetch(ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload),
-        signal: ctrl.signal,
-      })
-      if (!res.ok) throw new Error(`Contact endpoint responded ${res.status}`)
-      return 'sent'
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-  if (EMAIL) {
-    const body = `${payload.message}\n\n— ${payload.name} (${payload.email})`
-    window.location.href = `mailto:${EMAIL}?subject=${encodeURIComponent(`[Sideby] ${payload.topic}`)}&body=${encodeURIComponent(body)}`
-    return 'mail'
-  }
-  throw new Error('Contact form is not configured: set VITE_CONTACT_ENDPOINT or VITE_CONTACT_EMAIL.')
-}
 
 export function ContactForm() {
   const id = useId()
@@ -66,10 +13,9 @@ export function ContactForm() {
   const [errors, setErrors] = useState<Errors>({})
   const [touched, setTouched] = useState<Partial<Record<keyof Values, boolean>>>({})
   const [status, setStatus] = useState<Status>('idle')
-  const [mode, setMode] = useState<'sent' | 'mail'>('sent')
   const formRef = useRef<HTMLFormElement>(null)
 
-  if (!ENDPOINT && !EMAIL) {
+  if (!ENDPOINT) {
     return <p className="form-card">Contact options are coming soon.</p>
   }
 
@@ -88,6 +34,10 @@ export function ContactForm() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (status === 'sending') return
+    if (values.company) {
+      setStatus('error')
+      return
+    }
     const found = validate(values)
     setErrors(found)
     setTouched({ name: true, email: true, message: true, consent: true })
@@ -96,17 +46,17 @@ export function ContactForm() {
       formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
       return
     }
-    // Bots fill the hidden field; pretend it worked.
-    if (values.company) {
-      setStatus('sent')
-      return
-    }
     setStatus('sending')
     try {
-      setMode(await send(values))
+      const response = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (response.status !== 202) throw new Error('Submission not accepted')
       setStatus('sent')
-    } catch (error) {
-      console.error(error)
+    } catch {
       setStatus('error')
     }
   }
@@ -116,12 +66,8 @@ export function ContactForm() {
       <div className="form-card" role="status" aria-live="polite">
         <div className="form-success">
           <img src="/sideby-icon.svg" alt="" width={64} height={64} />
-          <h3>{mode === 'sent' ? 'Message sent — thank you!' : 'Your email app should be opening'}</h3>
-          <p>
-            {mode === 'sent'
-              ? `We’ll get back to you at ${values.email.trim()}, usually within two working days.`
-              : 'Just press send there and we’ll reply as soon as we can.'}
-          </p>
+          <h3>Message sent — thank you!</h3>
+          <p>We’ll get back to you at {values.email.trim()}, usually within two working days.</p>
           <button
             type="button"
             className="btn btn-ghost"
@@ -145,13 +91,7 @@ export function ContactForm() {
         <div className="form-alert error" role="alert" id={fid('alert')}>
           <span aria-hidden="true">⚠️</span>
           <span>
-            Sorry, your message didn’t go through. Please try again in a moment
-            {EMAIL ? (
-              <>
-                , or email us at <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
-              </>
-            ) : null}
-            .
+            We couldn’t confirm your message was sent. Please try again in a moment.
           </span>
         </div>
       )}

@@ -12,7 +12,7 @@ pnpm build      # outputs dist/ (static, host anywhere)
 
 ## AWS release
 
-The `Landing page` workflow checks pull requests and releases a `main` commit on manual dispatch. Configure the GitHub `prod` environment with a required reviewer and allow only `main`. Set `AWS_REGION`, `SITE_DOMAIN`, `CERTIFICATE_ARN` (issued in `us-east-1`), `DEPLOY_ROLE_ARN`, and one of the public contact settings below. Use a landing-page deployment role trusted only by this repository's production environment; central DNS access belongs to the operator, not the workflow.
+The `Landing page` workflow checks pull requests and releases a `main` commit on manual dispatch. Configure the GitHub `prod` environment with a required reviewer and allow only `main`. Set `AWS_REGION`, `SITE_DOMAIN`, `CERTIFICATE_ARN` (issued in `us-east-1`) and `DEPLOY_ROLE_ARN`. Use a landing-page deployment role trusted only by this repository's production environment; central DNS access belongs to the operator, not the workflow.
 
 For the first release, verify the workflow's direct HTTPS checks before adding traffic records. In the central hosted zone, point only the landing hostname's A alias (and AAAA if IPv6 is enabled) to the distribution in the release summary. Verify `/` and `/privacy/` over public DNS, then retire the legacy Pages configuration. Keep the ACM validation CNAME for renewal. To roll back a later release, revert the change on `main` and dispatch the workflow again.
 
@@ -20,14 +20,13 @@ The central DNS alias persists across normal releases. If SST replaces the distr
 
 ### Contact settings
 
-The form needs somewhere to send messages. Set one of these at build time (e.g. in `.env.production`):
+**Before release:** In the Sideby AWS account (`eu-central-1`), verify `sideby.community` in SES using the DKIM CNAMEs in the central DNS account. While SES is sandboxed, confirm that the receiving address is verified too. The visitor is only the Reply-To address. Confirm the deploy role can provision API Gateway, Lambda and its execution role, CloudWatch alarms and SNS.
 
-| Variable | What it does |
-| --- | --- |
-| `VITE_CONTACT_ENDPOINT` | Preferred. The form POSTs JSON `{ name, email, topic, message, source }` with `Accept: application/json`. Works as-is with Formspree, or any endpoint returning 2xx. |
-| `VITE_CONTACT_EMAIL` | Fallback. Opens the visitor's email app addressed to this inbox. |
+**Change inbox:** Update only the SSM SecureString `/sideby-site/prod/contact/recipient` in that region. Lambda reads it on every valid submission. No redeployment required. Never put the address in a `VITE_` variable. Replies from the receiving inbox will show its outgoing identity.
 
-If neither is set, visitors see a short notice instead of a form. Contact settings are optional for launch.
+SST passes the public `VITE_CONTACT_ENDPOINT` to Vite. Without an endpoint a local build shows a placeholder. Run `pnpm test` with Node 22. API Gateway throttling is shared across the route. HTTP 202 means SES accepted the message, not that it reached the inbox.
+
+**After release:** Subscribe an operations channel to the `contactAlerts` SNS topic from SST outputs and confirm the subscription. Alarms cover API 5xx and regional account-wide SES bounces. Submit an enquiry from the production site, confirm receipt and check Reply-To. Repeat this check after changing the recipient.
 
 ## Structure
 
