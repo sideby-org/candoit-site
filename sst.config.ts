@@ -12,48 +12,20 @@ export default $config({
     const name = process.env.SITE_DOMAIN
     const cert = process.env.CERTIFICATE_ARN
     if (!name || !cert) throw new Error('Set SITE_DOMAIN and CERTIFICATE_ARN')
-    const origin = `https://${name}`
-    const parameter = '/sideby-site/prod/contact/recipient'
-    const account = (await aws.getCallerIdentity()).accountId
-    const region = process.env.AWS_REGION
-    const api = new sst.aws.ApiGatewayV2('ContactApi', {
-      cors: { allowOrigins: [origin], allowMethods: ['POST'], allowHeaders: ['content-type'] },
-      transform: {
-        stage(args) {
-          args.defaultRouteSettings = { throttlingBurstLimit: 5, throttlingRateLimit: 1 }
-          args.accessLogSettings = undefined
-        },
-      },
-    })
-    api.route('POST /contact', {
-      handler: 'api/contact.handler',
-      timeout: '10 seconds',
-      environment: { SITE_ORIGIN: origin, RECIPIENT_PARAMETER: parameter },
-      permissions: [
-        { actions: ['ssm:GetParameter'], resources: [`arn:aws:ssm:${region}:${account}:parameter${parameter}`] },
-        { actions: ['ses:SendEmail'], resources: [`arn:aws:ses:${region}:${account}:identity/sideby.community`] },
-      ],
-    })
-
-    const alerts = new aws.sns.Topic('ContactAlerts')
-    const alarm = {
-      comparisonOperator: 'GreaterThanOrEqualToThreshold',
-      evaluationPeriods: 1, threshold: 1, period: 300, statistic: 'Sum',
-      treatMissingData: 'notBreaching', alarmActions: [alerts.arn],
+    const endpoint = process.env.VITE_CONTACT_ENDPOINT
+    const app = process.env.VITE_APP_ORIGIN
+    if (!endpoint || !app) throw new Error('Set VITE_CONTACT_ENDPOINT and VITE_APP_ORIGIN for the stage')
+    const apiUrl = new URL(endpoint)
+    const appUrl = new URL(app)
+    if (apiUrl.protocol !== 'https:' || endpoint !== `${apiUrl.origin}/contact` || appUrl.protocol !== 'https:' || app !== appUrl.origin) {
+      throw new Error('Expected an HTTPS /contact endpoint and a bare HTTPS app origin')
     }
-    new aws.cloudwatch.MetricAlarm('ContactFailures', {
-      ...alarm, namespace: 'AWS/ApiGateway', metricName: '5xx', dimensions: { ApiId: api.nodes.api.id },
-    })
-    new aws.cloudwatch.MetricAlarm('MailBounces', {
-      ...alarm, namespace: 'AWS/SES', metricName: 'Bounce',
-    })
-
     const site = new sst.aws.StaticSite('Landing', {
       build: { command: 'pnpm build', output: 'dist' },
-      environment: { VITE_CONTACT_ENDPOINT: api.url.apply(url => `${url}/contact`) },
+      environment: { VITE_CONTACT_ENDPOINT: endpoint, VITE_APP_ORIGIN: app },
       domain: { name, cert, dns: false },
     })
     if (!site.nodes.cdn) throw new Error('Production requires a CloudFront distribution')
-    return { url: site.url, distribution: site.nodes.cdn.nodes.distribution.domainName, contactAlerts: alerts.arn }
+    return { url: site.url, distribution: site.nodes.cdn.nodes.distribution.domainName }
   },
 })

@@ -20,13 +20,9 @@ The central DNS alias persists across normal releases. If SST replaces the distr
 
 ### Contact settings
 
-**Before release:** In the Sideby AWS account (`eu-central-1`), verify `sideby.community` in SES using the DKIM CNAMEs in the central DNS account. While SES is sandboxed, confirm that the receiving address is verified too. The visitor is only the Reply-To address. Confirm the deploy role can provision API Gateway, Lambda and its execution role, CloudWatch alarms and SNS.
+The landing site is static. Deploy the main application backend first. Set `VITE_CONTACT_ENDPOINT` from that stage’s `contactEndpoint` output and `VITE_APP_ORIGIN` to its canonical application origin. These are public build settings. Never supply an inbox address. A local build without an endpoint shows the unavailable state.
 
-**Change inbox:** Update only the SSM SecureString `/sideby-site/prod/contact/recipient` in that region. Lambda reads it on every valid submission. No redeployment required. Never put the address in a `VITE_` variable. Replies from the receiving inbox will show its outgoing identity.
-
-SST passes the public `VITE_CONTACT_ENDPOINT` to Vite. Without an endpoint a local build shows a placeholder. Run `pnpm test` with Node 22. API Gateway throttling is shared across the route. HTTP 202 means SES accepted the message, not that it reached the inbox.
-
-**After release:** Subscribe an operations channel to the `contactAlerts` SNS topic from SST outputs and confirm the subscription. Alarms cover API 5xx and regional account-wide SES bounces. Submit an enquiry from the production site, confirm receipt and check Reply-To. Repeat this check after changing the recipient.
+Verify the signed-out form from the welcome origin, then check inbox receipt and Reply-To. A 202 means the mail provider accepted the send. The optional “Try Sideby” link uses ordinary onboarding and carries no enquiry data. For rollback, restore the previous verified static artifact first; keep the API and recipient parameter until the client rollback is confirmed. Review the SST diff before releasing: the existing static distribution and its alias must remain in place. Retire legacy hosting or permissions separately after acceptance.
 
 ## Structure
 
