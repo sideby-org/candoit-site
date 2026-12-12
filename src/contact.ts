@@ -8,7 +8,7 @@ export const TOPICS = [
 export type Values = { name: string; email: string; topic: string; message: string; consent: boolean; company: string }
 export type Errors = Partial<Record<keyof Values, string>>
 
-export function validAddress(address: string) {
+function validAddress(address: string) {
   const [local, domain, extra] = address.split('@')
   if (!domain || extra !== undefined || address.length > 254 || local.length > 64) return false
   const atom = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+$/i
@@ -29,4 +29,16 @@ export function validate(v: Values): Errors {
   if (v.consent !== true) e.consent = 'Please agree so we can use your details to reply.'
   if (v.company !== '') e.company = 'Leave this field empty.'
   return e
+}
+
+export async function sendEnquiry(endpoint: string, values: Values) {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (response.status !== 202) throw new Error('Submission not accepted')
 }

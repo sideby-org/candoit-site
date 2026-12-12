@@ -40,13 +40,15 @@ jobs:
     env:
       STAGE: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
       AWS_REGION: ${{ vars.AWS_REGION }}
+      VITE_CONTACT_ENDPOINT: ${{ vars.VITE_CONTACT_ENDPOINT }}
+      VITE_APP_ORIGIN: ${{ vars.VITE_APP_ORIGIN }}
       SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
       CERTIFICATE_ARN: ${{ vars.CERTIFICATE_ARN }}
       DEPLOY_ROLE_ARN: ${{ vars.DEPLOY_ROLE_ARN }}
     steps:
       - name: Validate deployment configuration
         run: |
-          : "${AWS_REGION:?}" "${SITE_DOMAIN:?}" "${CERTIFICATE_ARN:?}" "${DEPLOY_ROLE_ARN:?}"
+          : "${AWS_REGION:?}" "${SITE_DOMAIN:?}" "${CERTIFICATE_ARN:?}" "${DEPLOY_ROLE_ARN:?}" "${VITE_CONTACT_ENDPOINT:?}" "${VITE_APP_ORIGIN:?}"
           [[ "$AWS_REGION" == eu-central-1 ]]
           [[ "$CERTIFICATE_ARN" == arn:aws:acm:us-east-1:*:certificate/* ]]
           [[ "$DEPLOY_ROLE_ARN" == arn:aws:iam::*:role/sideby-site-github-actions-"$STAGE" ]]
@@ -60,6 +62,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - name: Verify the shared contact API before deploying the client
+        run: |
+          # An invalid message must reach the handler and be rejected without sending email.
+          status=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' \
+            -H "Origin: https://${SITE_DOMAIN}" -H 'Content-Type: application/json' --data '{}' "$VITE_CONTACT_ENDPOINT")
+          [[ "$status" == 400 ]] || { echo "Unexpected contact API status: $status"; exit 1; }
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
@@ -68,11 +76,6 @@ jobs:
       - name: Record release and verify content directly on the new distribution
         run: |
           target=$(jq -er .distribution .sst/outputs.json)
-          endpoint=$(jq -er .contactEndpoint .sst/outputs.json)
-          # An invalid message must reach the handler and be rejected without sending email.
-          status=$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' \
-            -H "Origin: https://${SITE_DOMAIN}" -H 'Content-Type: application/json' --data '{}' "$endpoint")
-          [[ "$status" == 400 ]] || { echo "Unexpected contact API status: $status"; exit 1; }
           echo "${GITHUB_SHA} → https://${SITE_DOMAIN} (distribution: ${target})" >> "$GITHUB_STEP_SUMMARY"
           for page in / /privacy/; do
             curl --fail --silent --show-error --retry 5 --connect-to "${SITE_DOMAIN}:443:${target}:443" "https://${SITE_DOMAIN}${page}" -o /tmp/page.html
