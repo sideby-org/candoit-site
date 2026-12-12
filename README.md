@@ -12,9 +12,16 @@ pnpm build      # outputs dist/ (static, host anywhere)
 
 ## AWS release
 
-The `Landing page` workflow checks pull requests and releases a `main` commit on manual dispatch. Configure the GitHub `prod` environment with a required reviewer and allow only `main`. Set `AWS_REGION`, `SITE_DOMAIN`, `CERTIFICATE_ARN` (issued in `us-east-1`) and `DEPLOY_ROLE_ARN`. Use a landing-page deployment role trusted only by this repository's production environment; central DNS access belongs to the operator, not the workflow.
+Open feature PRs against `dev`. The `Landing page` workflow runs CI on PRs and deploys the checked revision on pushes to `dev` and `main`. Promote a verified dev build through a reviewed `dev` → `main` PR. A production environment reviewer, if configured, must approve the release job. Use `gh workflow run aws.yml --ref main` only to redeploy current production.
 
-For the first release, verify the workflow's direct HTTPS checks before adding traffic records. In the central hosted zone, point only the landing hostname's A alias (and AAAA if IPv6 is enabled) to the distribution in the release summary. Verify `/` and `/privacy/` over public DNS, then retire the legacy Pages configuration. Keep the ACM validation CNAME for renewal. To roll back a later release, revert the change on `main` and dispatch the workflow again.
+| Branch | GitHub environment / SST stage | `SITE_DOMAIN` |
+| --- | --- | --- |
+| `dev` | `dev` | `welcome-dev.sideby.community` |
+| `main` | `prod` | `welcome.sideby.community` |
+
+Protect both branches with required PR reviews and the `check` status. Restrict each GitHub environment to its branch. Set environment variables `AWS_REGION` (`eu-central-1`), `SITE_DOMAIN`, `CERTIFICATE_ARN` (issued in `us-east-1`) and `DEPLOY_ROLE_ARN` (role `sideby-site-github-actions-<stage>`). Trust only this repository's matching environment via OIDC. Keep production approval until branch protections enforce review. Central DNS access belongs to the operator, not the workflow.
+
+For the first release, verify the workflow's direct HTTPS checks before adding traffic records. In the central hosted zone, point only the landing hostname's A alias (and AAAA if IPv6 is enabled) to the distribution in the release summary. Verify `/` and `/privacy/` over public DNS, then retire the legacy Pages configuration. Keep the ACM validation CNAME for renewal. For rollback, revert through `dev` and promote the reviewed revert to `main`.
 
 The central DNS alias persists across normal releases. If SST replaces the distribution, the DNS operator must update the alias to the new target. Each release compares the homepage and privacy page from the public hostname against the deployed distribution; a missing DNS record or a content mismatch fails the release check.
 
