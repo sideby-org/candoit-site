@@ -12,21 +12,24 @@ pnpm build      # outputs dist/ (static, host anywhere)
 
 ## AWS release
 
-The `Landing page` workflow checks pull requests and releases a `main` commit on manual dispatch. Configure the GitHub `prod` environment with a required reviewer and allow only `main`. Set `AWS_REGION`, `SITE_DOMAIN`, `CERTIFICATE_ARN` (issued in `us-east-1`) and `DEPLOY_ROLE_ARN`. Use a landing-page deployment role trusted only by this repository's production environment; central DNS access belongs to the operator, not the workflow.
+Open feature PRs against `dev`. The `Landing page` workflow runs CI on PRs and deploys the checked revision on pushes to `dev` and `main`. Promote a verified dev build through a reviewed `dev` → `main` PR. A production environment reviewer, if configured, must approve the release job. Use `gh workflow run aws.yml --ref main` only to redeploy current production.
 
-For the first release, verify the workflow's direct HTTPS checks before adding traffic records. In the central hosted zone, point only the landing hostname's A alias (and AAAA if IPv6 is enabled) to the distribution in the release summary. Verify `/` and `/privacy/` over public DNS, then retire the legacy Pages configuration. Keep the ACM validation CNAME for renewal. To roll back a later release, revert the change on `main` and dispatch the workflow again.
+| Branch | GitHub environment / SST stage | `SITE_DOMAIN` |
+| --- | --- | --- |
+| `dev` | `dev` | `welcome-dev.sideby.community` |
+| `main` | `prod` | `welcome.sideby.community` |
+
+Protect both branches with required PR reviews and the `check` status. Restrict each GitHub environment to its branch. Set environment variables `AWS_REGION` (`eu-central-1`), `SITE_DOMAIN`, `CERTIFICATE_ARN` (issued in `us-east-1`) and `DEPLOY_ROLE_ARN` (role `sideby-site-github-actions-<stage>`). Trust only this repository's matching environment via OIDC. Keep production approval until branch protections enforce review. Central DNS access belongs to the operator, not the workflow.
+
+For the first release, verify the workflow's direct HTTPS checks before adding traffic records. In the central hosted zone, point only the landing hostname's A alias (and AAAA if IPv6 is enabled) to the distribution in the release summary. Verify `/` and `/privacy/` over public DNS, then retire the legacy Pages configuration. Keep the ACM validation CNAME for renewal. For rollback, revert through `dev` and promote the reviewed revert to `main`.
 
 The central DNS alias persists across normal releases. If SST replaces the distribution, the DNS operator must update the alias to the new target. Each release compares the homepage and privacy page from the public hostname against the deployed distribution; a missing DNS record or a content mismatch fails the release check.
 
 ### Contact settings
 
-**Before release:** In the Sideby AWS account (`eu-central-1`), verify `sideby.community` in SES using the DKIM CNAMEs in the central DNS account. While SES is sandboxed, confirm that the receiving address is verified too. The visitor is only the Reply-To address. Confirm the deploy role can provision API Gateway, Lambda and its execution role, CloudWatch alarms and SNS.
+The landing site is static. Deploy the main application backend first. Set `VITE_CONTACT_ENDPOINT` from that stage’s `contactEndpoint` output and `VITE_APP_ORIGIN` to its canonical application origin. These are public build settings. Never supply an inbox address. A local build without an endpoint shows the unavailable state.
 
-**Change inbox:** Update only the SSM SecureString `/sideby-site/prod/contact/recipient` in that region. Lambda reads it on every valid submission. No redeployment required. Never put the address in a `VITE_` variable. Replies from the receiving inbox will show its outgoing identity.
-
-SST passes the public `VITE_CONTACT_ENDPOINT` to Vite. Without an endpoint a local build shows a placeholder. Run `pnpm test` with Node 22. API Gateway throttling is shared across the route. HTTP 202 means SES accepted the message, not that it reached the inbox.
-
-**After release:** Subscribe an operations channel to the `contactAlerts` SNS topic from SST outputs and confirm the subscription. Alarms cover API 5xx and regional account-wide SES bounces. Submit an enquiry from the production site, confirm receipt and check Reply-To. Repeat this check after changing the recipient.
+Verify the signed-out form from the welcome origin, then check inbox receipt and Reply-To. A 202 means the mail provider accepted the send. The optional “Try Sideby” link uses ordinary onboarding and carries no enquiry data. For rollback, restore the previous verified static artifact first; keep the API and recipient parameter until the client rollback is confirmed. Review the SST diff before releasing: the existing static distribution and its alias must remain in place. Retire legacy hosting or permissions separately after acceptance.
 
 ## Structure
 
