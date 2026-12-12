@@ -21,6 +21,8 @@ jobs:
     permissions: { contents: read, id-token: write }
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
+      VITE_CONTACT_ENDPOINT: ${{ vars.VITE_CONTACT_ENDPOINT }}
+      VITE_APP_ORIGIN: ${{ vars.VITE_APP_ORIGIN }}
       SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
       CERTIFICATE_ARN: ${{ vars.CERTIFICATE_ARN }}
     steps:

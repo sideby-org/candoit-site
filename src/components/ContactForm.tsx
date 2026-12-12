@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 
-import { TOPICS, validate, type Errors, type Values } from '../contact'
+import { TOPICS, sendEnquiry, validate, type Errors, type Values } from '../contact'
 
 const ENDPOINT = import.meta.env.VITE_CONTACT_ENDPOINT
 type Status = 'idle' | 'sending' | 'sent' | 'error'
@@ -48,13 +48,7 @@ export function ContactForm() {
     }
     setStatus('sending')
     try {
-      const response = await fetch(ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-        signal: AbortSignal.timeout(15000),
-      })
-      if (response.status !== 202) throw new Error('Submission not accepted')
+      await sendEnquiry(ENDPOINT, values)
       setStatus('sent')
     } catch {
       setStatus('error')
@@ -68,6 +62,9 @@ export function ContactForm() {
           <img src="/sideby-icon.svg" alt="" width={64} height={64} />
           <h3>Message sent — thank you!</h3>
           <p>We’ll get back to you at {values.email.trim()}, usually within two working days.</p>
+          {import.meta.env.VITE_APP_ORIGIN && (
+            <a className="btn btn-primary" href={import.meta.env.VITE_APP_ORIGIN} referrerPolicy="no-referrer">Try Sideby</a>
+          )}
           <button
             type="button"
             className="btn btn-ghost"
