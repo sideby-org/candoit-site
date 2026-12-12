@@ -8,10 +8,13 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "typecheck": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --test api/*.test.mjs",
     "preview": "vite preview",
     "format": "oxfmt"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1189.0",
+    "@aws-sdk/client-ssm": "^3.1189.0",
     "@types/three": "^0.185.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

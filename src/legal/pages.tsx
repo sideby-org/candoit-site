@@ -129,7 +129,7 @@ const privacy: LegalDoc = {
           <strong>Google</strong> (Maps Platform): converting addresses into map coordinates.
         </li>
         <li>
-          <V v="[Contact form email provider, e.g. Amazon SES, once configured]" />: delivering contact form messages to us.
+          <strong>Amazon Simple Email Service (SES)</strong>: delivering contact form messages to us.
         </li>
       </ul>
       <p>We may also disclose data when required by law, or to protect the rights and safety of our users.</p>
