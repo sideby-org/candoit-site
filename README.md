@@ -20,6 +20,12 @@ The central DNS alias persists across normal releases. If SST replaces the distr
 
 ### Contact settings
 
+The GitHub deployment role passes an existing Lambda execution role. An AWS operator provisions it separately from CI. Generate the three JSON documents with `node ops/contact-policies.mjs <stage> <AWS account ID> <SST asset bucket> <trust|runtime|deploy>` (use the `asset` bucket from `/sst/bootstrap` in `eu-central-1`).
+
+- `trust`: assume-role policy for `sideby-site-<stage>-contact-runtime`.
+- `runtime`: inline `ContactRuntime` policy on that role. The dev policy only permits the SES success simulator.
+- `deploy`: inline `LandingContactDeploy` policy on `sideby-site-github-actions-<stage>` in addition to the static site permissions. This grants no IAM policy management or direct access to the recipient.
+
 **Before release:** In the Sideby AWS account (`eu-central-1`), verify `sideby.community` in SES using the DKIM CNAMEs in the central DNS account. While SES is sandboxed, confirm that the receiving address is verified too. The visitor is only the Reply-To address. Confirm the deploy role can provision API Gateway, Lambda and its execution role, CloudWatch alarms and SNS.
 
 **Change inbox:** Update only the SSM SecureString `/sideby-site/prod/contact/recipient` in that region. Lambda reads it on every valid submission. No redeployment required. Never put the address in a `VITE_` variable. Replies from the receiving inbox will show its outgoing identity.

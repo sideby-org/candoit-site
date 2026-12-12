@@ -15,7 +15,7 @@ export default $config({
     const origin = `https://${name}`
     const parameter = '/sideby-site/prod/contact/recipient'
     const account = (await aws.getCallerIdentity()).accountId
-    const region = process.env.AWS_REGION
+    const prefix = `sideby-site-${$app.stage}`
     const api = new sst.aws.ApiGatewayV2('ContactApi', {
       cors: { allowOrigins: [origin], allowMethods: ['POST'], allowHeaders: ['content-type'] },
       transform: {
@@ -29,23 +29,21 @@ export default $config({
       handler: 'api/contact.handler',
       timeout: '10 seconds',
       environment: { SITE_ORIGIN: origin, RECIPIENT_PARAMETER: parameter },
-      permissions: [
-        { actions: ['ssm:GetParameter'], resources: [`arn:aws:ssm:${region}:${account}:parameter${parameter}`] },
-        { actions: ['ses:SendEmail'], resources: [`arn:aws:ses:${region}:${account}:identity/sideby.community`] },
-      ],
+      // Operator-provisioned: CI can pass this role to Lambda, but can't edit IAM.
+      role: `arn:aws:iam::${account}:role/${prefix}-contact-runtime`,
     })
 
-    const alerts = new aws.sns.Topic('ContactAlerts')
+    const alerts = new aws.sns.Topic('ContactAlerts', { name: `${prefix}-contact-alerts` })
     const alarm = {
       comparisonOperator: 'GreaterThanOrEqualToThreshold',
       evaluationPeriods: 1, threshold: 1, period: 300, statistic: 'Sum',
       treatMissingData: 'notBreaching', alarmActions: [alerts.arn],
     }
     new aws.cloudwatch.MetricAlarm('ContactFailures', {
-      ...alarm, namespace: 'AWS/ApiGateway', metricName: '5xx', dimensions: { ApiId: api.nodes.api.id },
+      ...alarm, name: `${prefix}-contact-failures`, namespace: 'AWS/ApiGateway', metricName: '5xx', dimensions: { ApiId: api.nodes.api.id },
     })
     new aws.cloudwatch.MetricAlarm('MailBounces', {
-      ...alarm, namespace: 'AWS/SES', metricName: 'Bounce',
+      ...alarm, name: `${prefix}-contact-bounces`, namespace: 'AWS/SES', metricName: 'Bounce',
     })
 
     const site = new sst.aws.StaticSite('Landing', {
